@@ -1,0 +1,34 @@
+name: Amazon job alert
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: "Send a test alarm to phone"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: job-check
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check jobs
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TEST_ALERT: ${{ inputs.test_alert && '1' || '0' }}
+        run: python check_jobs.py
+      - name: Save seen jobs + daily keepalive
+        run: |
+          date -u +%F > last_run.txt
+          git config user.name "job-bot"
+          git config user.email "job-bot@users.noreply.github.com"
+          git add seen_jobs.json last_run.txt 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "update seen jobs" && git push)
